@@ -1,0 +1,20 @@
+{
+  "name": "family-hub",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm -w @family-hub/backend run dev",
+    "dev:frontend": "npm -w @family-hub/frontend run dev",
+    "build": "npm -w @family-hub/backend run build && npm -w @family-hub/frontend run build",
+    "db:migrate": "npm -w @family-hub/backend run db:migrate",
+    "db:push": "npm -w @family-hub/backend run db:push",
+    "db:studio": "npm -w @family-hub/backend run db:studio"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

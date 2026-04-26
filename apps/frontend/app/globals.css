@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --primary: 238 84% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --accent: 210 40% 96%;
+    --accent-foreground: 222 47% 11%;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-indigo-500 text-white px-6 py-3 rounded-xl font-semibold hover:bg-indigo-600 active:scale-95 transition-all duration-200 disabled:opacity-50;
+  }
+  .btn-child {
+    @apply bg-green-400 text-white px-8 py-6 rounded-2xl font-bold text-xl hover:bg-green-500 active:scale-95 transition-all duration-200 shadow-lg;
+  }
+  .card {
+    @apply bg-white rounded-2xl shadow-sm border border-gray-100 p-4;
+  }
+  .card-kiosk {
+    @apply bg-slate-800/80 backdrop-blur rounded-3xl shadow-xl border border-slate-700 p-6;
+  }
+  .input {
+    @apply w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all;
+  }
+}
+
+/* Kiosk mode animations */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.3); }
+  50% { box-shadow: 0 0 40px rgba(99, 102, 241, 0.6); }
+}
+
+.kiosk-card {
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+
+/* Star burst animation */
+@keyframes star-burst {
+  0% { transform: scale(0) rotate(0deg); opacity: 1; }
+  100% { transform: scale(2) rotate(180deg); opacity: 0; }
+}
+
+.star-burst {
+  animation: star-burst 0.6s ease-out forwards;
+}

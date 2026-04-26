@@ -1,0 +1,476 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+// Auth & Users
+// ─────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  password      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts    Account[]
+  sessions    Session[]
+  familyMemberships FamilyMember[]
+  tasks       Task[]
+  taskOccurrences TaskOccurrence[]
+  streakPauses   StreakPause[]
+  rewardRedemptions RewardRedemption[]
+  calendarConnections CalendarConnection[]
+  lists    List[]
+  meals    Meal[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────────────────────
+// Family & Members
+// ─────────────────────────────────────────
+
+model Family {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members         FamilyMember[]
+  tasks           Task[]
+  streakPauses    StreakPause[]
+  rewards         Reward[]
+  lists           List[]
+  meals           Meal[]
+  mealPlans       MealPlan[]
+  calendarConnections CalendarConnection[]
+  externalCalendars ExternalCalendar[]
+  calendarEvents  CalendarEvent[]
+
+  @@map("families")
+}
+
+model FamilyMember {
+  id       String @id @default(cuid())
+  familyId String
+  userId   String
+  name     String
+  role     FamilyRole @default(CHILD)
+  avatar   String?
+  color    String    @default("#6366f1")
+  birthday DateTime?
+  pin      String?   // hashed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  assignedTasks      Task[] @relation("AssignedChild")
+  taskOccurrences    TaskOccurrence[]
+  streakPauses      StreakPause[]
+  rewardRedemptions RewardRedemption[]
+  listItems         ListItem[]
+  taskApprovals     TaskOccurrence[] @relation("ApprovedBy")
+
+  @@unique([familyId, userId])
+  @@map("family_members")
+}
+
+enum FamilyRole {
+  PARENT
+  ADULT
+  CHILD
+}
+
+// ─────────────────────────────────────────
+// Calendar
+// ─────────────────────────────────────────
+
+model CalendarConnection {
+  id            String   @id @default(cuid())
+  familyId      String
+  userId        String
+  provider      String   @default("google")
+  email         String
+  accessToken   String   @db.Text
+  refreshToken  String   @db.Text
+  tokenExpiry   DateTime
+  syncEnabled  Boolean  @default(true)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalCalendars ExternalCalendar[]
+
+  @@unique([familyId, userId, provider])
+  @@map("calendar_connections")
+}
+
+model ExternalCalendar {
+  id           String @id @default(cuid())
+  connectionId String
+  providerCalendarId String
+  name         String
+  color        String @default("#6366f1")
+  selected     Boolean @default(true)
+  readOnly     Boolean @default(true)
+
+  connection CalendarConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  calendarEvents CalendarEvent[]
+
+  @@unique([connectionId, providerCalendarId])
+  @@map("external_calendars")
+}
+
+model CalendarEvent {
+  id          String    @id @default(cuid())
+  familyId    String
+  source      EventSource @default(INTERNAL)
+  externalEventId   String?
+  externalCalendarId String?
+  title       String
+  description String?   @db.Text
+  startsAt    DateTime
+  endsAt      DateTime?
+  allDay      Boolean   @default(false)
+  timezone    String?
+  location    String?
+  color       String?
+  recurrenceRule String?
+  status      EventStatus @default(CONFIRMED)
+  updatedAt   DateTime  @updatedAt
+
+  family         Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  externalCalendar ExternalCalendar? @relation(fields: [externalCalendarId], references: [id], onDelete: SetNull)
+
+  assignedMembers FamilyMember[]
+
+  @@map("calendar_events")
+}
+
+enum EventSource {
+  INTERNAL
+  GOOGLE
+}
+
+enum EventStatus {
+  CONFIRMED
+  TENTATIVE
+  CANCELLED
+}
+
+// ─────────────────────────────────────────
+// Tasks & Chores
+// ─────────────────────────────────────────
+
+model Task {
+  id            String   @id @default(cuid())
+  familyId      String
+  title         String
+  description   String?  @db.Text
+  assignedChildId String?
+  category      TaskCategory @default(GENERAL)
+  recurrenceType RecurrenceType @default(SINGLE)
+  weekdays      Int[]    // 0=Sun, 1=Mon, ...
+  dueTime       String?  // HH:MM
+  points        Int      @default(0)
+  stars         Int      @default(0)
+  requiresParentApproval Boolean @default(false)
+  icon          String?  @default("📋")
+  color         String   @default("#6366f1")
+  active        Boolean  @default(true)
+  streakEligible Boolean @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  assignedChild FamilyMember? @relation("AssignedChild", fields: [assignedChildId], references: [id], onDelete: SetNull)
+
+  occurrences TaskOccurrence[]
+
+  @@map("tasks")
+}
+
+model TaskOccurrence {
+  id            String    @id @default(cuid())
+  taskId        String
+  childId       String
+  date          DateTime  @db.Date
+  status        OccurrenceStatus @default(OPEN)
+  completedAt   DateTime?
+  approvedBy    String?
+  pointsAwarded Int       @default(0)
+  starsAwarded Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  child  FamilyMember @relation(fields: [childId], references: [id], onDelete: Cascade)
+  approver FamilyMember? @relation("ApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, childId, date])
+  @@map("task_occurrences")
+}
+
+enum TaskCategory {
+  SINGLE
+  DAILY_ROUTINE
+  WEEKLY_ROUTINE
+  MORNING_ROUTINE
+  EVENING_ROUTINE
+  HOMEWORK
+  CHORE
+  HABIT
+  SCHOOL
+  GENERAL
+}
+
+enum RecurrenceType {
+  SINGLE
+  DAILY
+  WEEKLY
+  SPECIFIC_WEEKDAYS
+  MORNING_ROUTINE
+  EVENING_ROUTINE
+}
+
+enum OccurrenceStatus {
+  OPEN
+  COMPLETED
+  SKIPPED
+  APPROVED
+  REJECTED
+}
+
+// ─────────────────────────────────────────
+// Streaks & Rewards
+// ─────────────────────────────────────────
+
+model StreakPause {
+  id          String     @id @default(cuid())
+  familyId    String
+  childId     String?
+  startsOn    DateTime   @db.Date
+  endsOn      DateTime   @db.Date
+  reason      PauseReason @default(CUSTOM)
+  appliesTo   PauseAppliesTo @default(ALL_STREAKS)
+  createdBy   String
+  createdAt   DateTime   @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  child  FamilyMember? @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@map("streak_pauses")
+}
+
+enum PauseReason {
+  VACATION
+  SICK
+  SCHOOL_TRIP
+  CUSTOM
+}
+
+enum PauseAppliesTo {
+  ALL_STREAKS
+  SELECTED_STREAKS
+}
+
+model Reward {
+  id          String   @id @default(cuid())
+  familyId    String
+  title       String
+  description String?  @db.Text
+  costPoints  Int      @default(0)
+  costStars   Int      @default(0)
+  icon        String   @default("⭐")
+  active      Boolean  @default(true)
+  childId     String?  // optional: specific child can only redeem
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  family   Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  child    FamilyMember? @relation(fields: [childId], references: [id], onDelete: SetNull)
+
+  redemptions RewardRedemption[]
+
+  @@map("rewards")
+}
+
+model RewardRedemption {
+  id          String   @id @default(cuid())
+  rewardId    String
+  childId     String
+  status      RedemptionStatus @default(REQUESTED)
+  requestedAt DateTime @default(now())
+  approvedBy  String?
+  fulfilledAt DateTime?
+
+  reward Reward @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  child  FamilyMember @relation(fields: [childId], references: [id], onDelete: Cascade)
+  approver FamilyMember? @relation(fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@map("reward_redemptions")
+}
+
+enum RedemptionStatus {
+  REQUESTED
+  APPROVED
+  DENIED
+  FULFILLED
+}
+
+// ─────────────────────────────────────────
+// Lists
+// ─────────────────────────────────────────
+
+model List {
+  id        String   @id @default(cuid())
+  familyId  String
+  title     String
+  color     String   @default("#6366f1")
+  icon      String   @default("📝")
+  shared    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  items  ListItem[]
+
+  @@map("lists")
+}
+
+model ListItem {
+  id         String   @id @default(cuid())
+  listId     String
+  text       String
+  checked    Boolean  @default(false)
+  assignedTo String?
+  quantity   Int      @default(1)
+  note       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  list    List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  assignee FamilyMember? @relation(fields: [assignedTo], references: [id], onDelete: SetNull)
+
+  @@map("list_items")
+}
+
+// ─────────────────────────────────────────
+// Meal Planning
+// ─────────────────────────────────────────
+
+model Meal {
+  id         String   @id @default(cuid())
+  familyId   String
+  name       String
+  ingredients String?  @db.Text
+  tags       String[]  // vegan, gluten-free, etc.
+  favorite   Boolean   @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  plans  MealPlan[]
+
+  @@map("meals")
+}
+
+model MealPlan {
+  id       String    @id @default(cuid())
+  familyId String
+  date     DateTime  @db.Date
+  mealType MealType
+  mealId   String?
+  notes    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  meal   Meal?   @relation(fields: [mealId], references: [id], onDelete: SetNull)
+
+  @@unique([familyId, date, mealType])
+  @@map("meal_plans")
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+// ─────────────────────────────────────────
+// Child Progress (for streaks/gamification)
+// ─────────────────────────────────────────
+
+model ChildProgress {
+  id          String   @id @default(cuid())
+  childId     String   @unique
+  totalPoints Int      @default(0)
+  totalStars  Int      @default(0)
+  level       Int      @default(1)
+  streakDays  Int      @default(0)
+  longestStreak Int    @default(0)
+  updatedAt   DateTime @updatedAt
+
+  member FamilyMember @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@map("child_progress")
+}
